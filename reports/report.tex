@@ -1,0 +1,665 @@
+%% Freight Rate Prediction - Machine Learning Engineer Assessment
+%% Compile: pdflatex report.tex  (run twice for TOC/refs)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+% Palatino for body and math. Charter would also suit a technical report, but
+% its metrics are absent from this BasicTeX install (see README note).
+\usepackage{mathpazo}
+\renewcommand{\sfdefault}{lmss}          % Latin Modern Sans for headings
+\usepackage{geometry}
+\geometry{top=2.6cm,bottom=2.6cm,left=2.7cm,right=2.7cm}
+
+\usepackage{amsmath}                     % provides \text in math mode
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{titlesec}
+\usepackage[font=small,labelfont=bf,width=0.92\textwidth]{caption}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+
+%% ---------------------------------------------------------------- colours
+%% Same teal as the figures, so document and plots read as one artefact.
+\definecolor{spotterteal}{HTML}{064A56}
+\definecolor{spotteramber}{HTML}{C2620F}
+\definecolor{rulegrey}{HTML}{9DAFB3}
+\definecolor{codebg}{HTML}{F4F7F8}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=spotterteal,
+  urlcolor=spotterteal,
+  citecolor=spotterteal,
+  pdftitle={Freight Rate Prediction - Machine Learning Engineer Assessment},
+  pdfauthor={Hamza}
+}
+
+%% ---------------------------------------------------------------- headings
+\titleformat{\section}
+  {\normalfont\sffamily\large\bfseries\color{spotterteal}}{\thesection}{0.8em}{}
+\titleformat{\subsection}
+  {\normalfont\sffamily\normalsize\bfseries\color{spotterteal}}{\thesubsection}{0.7em}{}
+\titleformat{\subsubsection}
+  {\normalfont\sffamily\small\bfseries\color{spotterteal}}{\thesubsubsection}{0.7em}{}
+\titlespacing*{\section}{0pt}{2.4ex plus 1ex minus .2ex}{1.4ex plus .2ex}
+\titlespacing*{\subsection}{0pt}{2.0ex plus 1ex minus .2ex}{1.0ex plus .2ex}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{rulegrey}\leaders\hrule height \headrulewidth\hfill}}
+\fancyhead[L]{\footnotesize\sffamily\color{spotterteal}Freight Rate Prediction}
+\fancyhead[R]{\footnotesize\sffamily\color{spotterteal}ML Engineer Assessment}
+\fancyfoot[C]{\footnotesize\thepage}
+
+%% ---------------------------------------------------------------- listings
+\lstdefinestyle{shell}{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{rulegrey},
+  framesep=6pt,
+  xleftmargin=6pt,
+  xrightmargin=6pt,
+  breaklines=true,
+  breakindent=0pt,
+  postbreak=\mbox{\textcolor{spotteramber}{$\hookrightarrow$}\space},
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true,
+  aboveskip=1.1em,
+  belowskip=1.1em,
+}
+\lstset{style=shell}
+
+% Long unhyphenatable \texttt{} tokens (file and column names) would otherwise
+% overrun the measure; let TeX stretch the line instead.
+\setlength{\emergencystretch}{2em}
+
+\newcommand{\headline}[1]{\textcolor{spotterteal}{\textbf{#1}}}
+\setlist[itemize]{leftmargin=1.3em,itemsep=0.35em,topsep=0.5em}
+\renewcommand{\arraystretch}{1.18}
+
+\begin{document}
+
+%% ================================================================ title
+\begin{titlepage}
+\thispagestyle{empty}
+\vspace*{2.2cm}
+
+{\color{spotterteal}\hrule height 2pt}
+\vspace{1.0cm}
+
+{\sffamily\Huge\bfseries\color{spotterteal}
+Freight Rate Prediction\par}
+\vspace{0.45cm}
+{\sffamily\LARGE Machine Learning Engineer Assessment\par}
+
+\vspace{0.9cm}
+{\color{spotterteal}\hrule height 0.6pt}
+\vspace{0.9cm}
+
+{\large\itshape Predicting truckload freight rates for 12,000 unseen loads,
+submitted for the Spotter Machine Learning Engineer assessment.\par}
+
+\vspace{2.4cm}
+
+\begin{tabular}{@{}ll@{}}
+\textbf{Author}        & Hamza \\[0.25em]
+\textbf{Date}          & \today \\[0.25em]
+\textbf{Model}         & LightGBM on $\log(\text{rate})$, 474 rounds, 34 features \\[0.25em]
+\textbf{Headline MAE}  & \$42.30 \quad (MAPE 1.81\%, $R^2$ 0.998) \\[0.25em]
+\end{tabular}
+
+\vfill
+
+\begin{tabular}{@{}ll@{}}
+\multicolumn{2}{@{}l}{\textbf{\sffamily\color{spotterteal}Deliverables}} \\[0.35em]
+\texttt{validation\_predictions.csv}        & 12,000 predictions, scorer-validated \\
+\texttt{december\_predictions.csv}          & 31 fixed-lane rows \\
+\texttt{candidate\_december.png}            & official \texttt{score.py} output \\
+\end{tabular}
+
+\vspace{0.8cm}
+{\color{spotterteal}\hrule height 2pt}
+\end{titlepage}
+
+%% ================================================================ toc
+\thispagestyle{empty}
+\tableofcontents
+\clearpage
+\setcounter{page}{1}
+
+%% ================================================================ summary
+\section*{Executive Summary}
+\addcontentsline{toc}{section}{Executive Summary}
+
+\noindent
+\textbf{Problem.} Predict the posted rate for 12,000 truckload freight loads. The
+labelled development set covers 2025-01-01 to 2025-10-31; the loads to be priced
+run 2025-11-01 to 2025-12-31, beginning the day after training data ends. The task
+is therefore forward extrapolation across a date boundary, not interpolation among
+known conditions.
+
+\medskip\noindent
+\textbf{Approach.} Two decisions determined the outcome. First, the holdout is
+\emph{time-based} --- the trailing six weeks of the development period --- because a
+randomly interleaved holdout lets a model observe the market conditions it is then
+tested on. A random split was run as a control and shown to understate error by
+\textbf{34\%}, confirming the choice was necessary rather than merely conservative.
+Second, roughly 1.4\% of training targets were found to be corrupted by an integer
+scaling factor; these were detected from the separation structure of the data and
+excluded from training.
+
+\medskip\noindent
+\textbf{Result.} Four candidates were compared under both split strategies. LightGBM
+on $\log(\text{rate})$ won on every metric: \textbf{MAE \$42.30}, RMSE \$61.64,
+MAPE 1.81\%, $R^2$ 0.998 on the time-based holdout. Geography was encoded from
+coordinates rather than city identifiers, which matters because eight cities appear
+only in the evaluation set, touching 12.1\% of the loads to be priced.
+
+\medskip\noindent
+\textbf{December chart.} With every input frozen except the date, predicted rates
+trace a clean weekly cycle between \$814.52 and \$833.72 --- Thursday peaks, Sunday
+troughs --- driven by a seven-day pattern in \texttt{market\_index}. Christmas Day
+is the monthly high, but this is coincidental: 25 December 2025 falls on a Thursday
+and the model contains no holiday feature. That limitation, and three others, are
+stated explicitly in Section~\ref{sec:limitations}.
+
+%% ================================================================ section 1
+\section{Data Validation and Train/Test Split}
+
+\subsection{Data overview}
+
+The development and evaluation files share an identical schema apart from the
+target column, and the prediction template preserves the evaluation file's row
+order exactly. Table~\ref{tab:overview} summarises the three inputs.
+
+\begin{table}[htbp]
+\centering
+\caption{Input files. The evaluation period begins the day after the development
+period ends, with no overlap.}
+\label{tab:overview}
+\small
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+\textbf{File} & \textbf{Role} & \textbf{Rows} & \textbf{Cols} & \textbf{Date range} \\
+\midrule
+\texttt{train\_test.csv}   & Labelled development & 48,000 & 14 & 2025-01-01 to 2025-10-31 \\
+\texttt{validation.csv}    & Unlabelled evaluation & 12,000 & 13 & 2025-11-01 to 2025-12-31 \\
+\texttt{december\_chart\_inputs.csv} & Fixed-lane chart & 31 & 7 & 2025-12-01 to 2025-12-31 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent
+The target is \texttt{posted\_rate}. Features comprise pickup and delivery city
+with coordinates, \texttt{distance}, \texttt{equipment} (Dry Van, Reefer,
+Flatbed), \texttt{weight}, \texttt{date}, \texttt{market\_index} and
+\texttt{quote\_signal}. Two structural facts drive the modelling:
+
+\begin{itemize}
+  \item \headline{Distance dominates.} Spearman correlation with the target is
+        0.976. Rate per mile decays monotonically with haul length, from
+        \$2.80/mi under 200 miles to \$1.87/mi beyond 2,500 (Figure~\ref{fig:rpm}).
+  \item \headline{Eight cities appear only in the evaluation set} ---
+        Allentown, Charlotte, Chicago, Jackson, Knoxville, Laredo, Norfolk and
+        San Diego --- touching 1,447 rows, or 12.1\% of the loads to be priced.
+        736 of 4,214 evaluation lanes are likewise unseen.
+\end{itemize}
+
+\noindent
+No leakage was found. \texttt{quote\_signal} was examined as a candidate target
+proxy but correlates only $-0.04$ with the target and $+0.05$ with rate per mile;
+it is noise-dominated. No feature is a function of the target.
+
+\subsection{Why a time-based split was required}
+\label{sec:split}
+
+Rates in this dataset are time-dependent: mean rate per mile moves from \$2.07 in
+January to \$2.30 in June, tracking \texttt{market\_index}. A randomly interleaved
+holdout therefore lets a model observe the market conditions under which it is
+subsequently evaluated. That is leakage in all but name.
+
+\begin{itemize}
+  \item \headline{Primary split (time-based).} Hold out the trailing 42 days,
+        2025-09-20 to 2025-10-31 (6,532 rows); train on 2025-01-01 to 2025-09-19.
+        Six weeks matches the forecast horizon while leaving 86\% of rows for fitting.
+  \item \headline{Control split (random).} A uniformly drawn holdout of identical
+        size. Not used for model selection --- its sole purpose is to quantify what
+        the naive choice would have cost.
+\end{itemize}
+
+\noindent
+The control makes the leak measurable. As Table~\ref{tab:split} and
+Figure~\ref{fig:split} show, a random split would have reported \$27.92 for a model
+that actually delivers \$42.30 on unseen future dates --- an overstatement of
+accuracy of 34\%.
+
+\begin{table}[htbp]
+\centering
+\caption{Mean absolute error under each split strategy, matched holdout size
+(6,532 rows), corrupted labels excluded. Optimism scales with model flexibility;
+the non-learning baseline shows none.}
+\label{tab:split}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Model} & \textbf{Time-based MAE} & \textbf{Random MAE} & \textbf{Random understates by} \\
+\midrule
+Lane-rate baseline & \$131.68 & \$136.09 & $-3\%$ (none) \\
+Ridge              & \$45.72  & \$39.92  & 13\% \\
+Random forest      & \$54.60  & \$37.32  & 32\% \\
+\textbf{LightGBM}  & \textbf{\$42.30} & \$27.92 & \textbf{34\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/02_split_strategy_comparison.png}
+\caption{Error under both split strategies. The gradient is diagnostic: only models
+capable of absorbing period-specific market conditions benefit from being shown
+them, which is the signature of temporal leakage.}
+\label{fig:split}
+\end{figure}
+
+\noindent
+The pattern is diagnostic rather than incidental. Optimism rises with model
+flexibility --- 34\% for LightGBM, 32\% for random forest, 13\% for ridge --- and the
+non-learning baseline shows none at all, being marginally \emph{worse} on the random
+split, as sampling noise alone would predict.
+
+\subsection{Data quality issues found and fixed}
+
+Table~\ref{tab:quality} lists every defect found and its treatment. Duplicate rows,
+impossible distances, malformed dates and inconsistent equipment spellings were all
+checked for and none were present. All imputation statistics are fitted on training
+data only.
+
+\begin{table}[htbp]
+\centering
+\caption{Data quality defects and treatments. Counts are rows affected.}
+\label{tab:quality}
+\small
+\begin{tabular}{@{}lrrp{6.1cm}@{}}
+\toprule
+\textbf{Issue} & \textbf{Train} & \textbf{Eval} & \textbf{Treatment} \\
+\midrule
+Negative \texttt{weight} & 292 & 145 &
+  Sign-flip corruption; \texttt{abs()} restores it. Recovered distribution is
+  statistically identical to clean positives (mean \$31,724 vs \$31,415). \\
+Missing \texttt{weight} & 300 & 165 &
+  Equipment-conditional median; missingness retained as a flag. \\
+Missing \texttt{market\_index} & 374 & 249 &
+  Same-day median. These are daily series (within-day std 0.025 against a
+  0.77--1.40 daily range). \\
+Corrupted \texttt{posted\_rate} & \textbf{677} & n/a &
+  \textbf{Excluded from training} (Section~\ref{sec:corrupt}). \\
+Unseen cities & --- & 1,447 &
+  Geography encoded from coordinates, not city identifiers. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{Corrupted labels}
+\label{sec:corrupt}
+
+Approximately 1.4\% of training targets have been scaled by an integer factor.
+Dividing each load's rate per mile by a robust expectation for comparable freight
+--- its lane median, falling back to equipment $\times$ distance-decile for thin
+lanes --- the outliers do not spread smoothly. They cluster on
+$2\times$, $3\times$, $4\times$, $5\times$, $6\times$ and the matching reciprocals,
+uniformly across months and equipment types.
+
+The two populations are \emph{completely separated}. Sorted ratios jump from 1.283
+to 1.937 with nothing in between, and from 0.503 to 0.784 on the low side.
+Thresholds were read from those empirical gaps rather than chosen by hand.
+Figure~\ref{fig:corrupt} shows the separation on a logarithmic axis.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/07_corrupted_vs_clean_labels.png}
+\caption{Corrupted labels form two distinct clouds above and below a tight clean
+band, with a visibly empty gap on both sides. 677 rows (1.41\%) were excluded
+from training.}
+\label{fig:corrupt}
+\end{figure}
+
+\noindent
+\headline{Decision: drop rather than repair.} The inferred factor carries a
+median residual of roughly 7\%, so ``correcting'' a misdetected row injects a
+confidently wrong label --- a worse outcome than losing 1.41\% of the data. After
+removal, training rate per mile spans \$1.58--\$3.57, a physically plausible band;
+before removal it spanned \$0.33--\$14.13.
+
+All holdout metrics are reported \emph{both ways}. Including corrupted rows,
+LightGBM's MAE rises from \$42.30 to \$99.17 and RMSE from \$61.64 to \$624.01:
+1.4\% of rows inflate RMSE tenfold. Median absolute percentage error barely moves,
+from 1.53\% to 1.56\%, being outlier-resistant by construction.
+
+\subsection{Feature engineering}
+
+Thirty-four features were engineered, grouped in Table~\ref{tab:features}. Two
+decisions carried the most weight.
+
+\begin{table}[htbp]
+\centering
+\caption{Engineered features by category, with the reasoning behind each group.}
+\label{tab:features}
+\small
+\begin{tabular}{@{}lp{4.3cm}p{5.4cm}@{}}
+\toprule
+\textbf{Category} & \textbf{Features} & \textbf{Rationale} \\
+\midrule
+Distance \& geometry &
+  \texttt{log\_distance}, \texttt{distance}, \texttt{haversine\_miles},
+  \texttt{circuity} &
+  Rate scales multiplicatively with haul length; logging linearises the rate-per-mile
+  decay. Circuity (routed $\div$ straight-line miles) proxies terrain and routing
+  friction. \\
+Location &
+  \texttt{mid\_lat/lon}, \texttt{delta\_lat/lon},
+  \texttt{bearing\_sin/cos}, raw coordinates &
+  Continuous geography lets unseen cities price by region. Bearing as a sine/cosine
+  pair avoids a discontinuity at due north; freight is directional. \\
+Calendar &
+  \texttt{day\_of\_week}, \texttt{is\_weekend}, \texttt{day\_of\_month},
+  \texttt{month}, \texttt{day\_of\_year}, \texttt{season\_sin/cos},
+  \texttt{week\_sin/cos} &
+  Cyclical encodings place December adjacent to January and Sunday to Monday,
+  giving the December chart a continuous shape rather than a step at each boundary. \\
+History depth &
+  \texttt{lane\_frequency}, \texttt{pickup\_frequency},
+  \texttt{delivery\_frequency} &
+  Count-encoded on training data. Unseen lanes correctly receive zero, which is
+  itself the signal ``no history''. \\
+Categoricals &
+  \texttt{equipment}, \texttt{pickup}, \texttt{delivery} &
+  Native LightGBM categoricals, retained \emph{alongside} coordinates so unseen
+  cities degrade to their geography rather than to nothing. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \headline{Logging distance.} Rate per mile decays monotonically with haul
+        length (Figure~\ref{fig:rpm}); logging linearises that curve. Distance
+        features account for 97.7\% of total model gain.
+  \item \headline{Coordinates over city identifiers.} With eight evaluation cities
+        absent from training and 736 unseen lanes, a lane-lookup model is blind on
+        12.1\% of the evaluation set. Coordinates let those loads price by region
+        instead. The result: unseen-city rows predict at a median \$2.150/mi against
+        \$2.142/mi for seen-city rows --- no measurable degradation.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/04_rate_per_mile_by_distance.png}
+\caption{Rate per mile against distance band, clean training rows only. The
+monotone decay from \$2.80/mi to \$1.87/mi is what motivates modelling
+$\log(\text{distance})$.}
+\label{fig:rpm}
+\end{figure}
+
+\subsection{Model comparison}
+
+Four candidates were evaluated under both split strategies, spanning a domain
+baseline, a linear model and two tree ensembles. Table~\ref{tab:models} reports the
+time-based holdout with corrupted labels excluded.
+
+\begin{table}[htbp]
+\centering
+\caption{Candidate performance on the time-based holdout (2025-09-20 to
+2025-10-31, $n = 6{,}431$ clean rows). LightGBM wins on every metric.}
+\label{tab:models}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+\textbf{Model} & \textbf{MAE} & \textbf{RMSE} & \textbf{MAPE} & \textbf{Median APE} & \textbf{$R^2$} \\
+\midrule
+Lane-rate baseline & \$131.68 & \$189.83 & 5.48\% & 4.82\% & 0.981 \\
+Ridge              & \$45.72  & \$68.79  & 1.91\% & 1.58\% & 0.997 \\
+Random forest      & \$54.60  & \$79.57  & 2.34\% & 2.01\% & 0.997 \\
+\textbf{LightGBM}  & \textbf{\$42.30} & \textbf{\$61.64} & \textbf{1.81\%} & \textbf{1.53\%} & \textbf{0.998} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.80\textwidth]{figures/01_model_comparison_mae.png}
+\caption{Mean absolute error by candidate on the time-based holdout. The lane-rate
+baseline represents what a pricing desk does by hand, and is the bar a learned
+model must clear to be worth deploying.}
+\label{fig:models}
+\end{figure}
+
+\noindent
+Ridge proved closer than expected on the time-based split (\$45.72 against \$42.30),
+while random forest \emph{degraded} to \$54.60 --- worse than the linear model.
+Bagged trees extrapolate poorly across a time boundary; boosting mitigates this
+where bagging does not. That ridge is competitive also indicates the underlying
+generating function is close to log-linear in $\log(\text{distance})$.
+
+The final model selects its boosting rounds by early stopping against the
+time-based holdout (474 rounds), then refits on all 47,323 clean development rows
+so the six weeks nearest the forecast period are not discarded.
+Figure~\ref{fig:importance} shows the resulting feature attribution.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.84\textwidth]{figures/03_feature_importance.png}
+\caption{Top ten features by split gain. Three distance features account for
+97.7\% of the total, consistent with the 0.976 Spearman correlation observed
+during exploration.}
+\label{fig:importance}
+\end{figure}
+
+\subsection{Prediction sanity checks}
+
+Predictions land on the training distribution without having been fitted to it.
+Table~\ref{tab:quantiles} compares quantiles, and Figure~\ref{fig:dist} overlays
+the full densities.
+
+\begin{table}[htbp]
+\centering
+\caption{Predicted rates on the evaluation set against actual rates on clean
+training rows.}
+\label{tab:quantiles}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Quantile} & \textbf{Predicted (evaluation)} & \textbf{Actual (clean train)} \\
+\midrule
+p25 & \$1,262.3 & \$1,262.3 \\
+p50 & \$2,021.3 & \$2,032.4 \\
+p75 & \$3,349.3 & \$3,314.2 \\
+p99 & \$5,690.2 & \$5,788.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\textwidth]{figures/06_predicted_vs_actual_distribution.png}
+\caption{Predicted and actual rate distributions. Medians differ by 0.5\%; there is
+no out-of-distribution mass at either tail.}
+\label{fig:dist}
+\end{figure}
+
+\noindent
+Median rate per mile is 2.143 predicted against 2.145 actual. The equipment
+ordering is preserved (Dry Van $<$ Flatbed $<$ Reefer), and November and December
+medians are consistent, so the model does not drift across the two-month horizon.
+Predicted rate per mile spans 1.67--3.53, inside the clean training band, meaning
+nothing extrapolates into the corrupted range.
+
+%% ================================================================ section 2
+\section{The December Prediction Chart}
+
+\subsection{Scorer invocation}
+
+The provided \texttt{score.py} was run unmodified, confirmed by
+\texttt{git diff --quiet}. Both output files pass its validation rules.
+
+\begin{lstlisting}
+python score.py --predictions validation_predictions.csv \
+                --december-predictions december_predictions.csv
+
+Validated 12,000 final predictions.
+Validated 31 fixed December predictions.
+Created chart: scorer_results/candidate_december.png
+Final validation metrics are calculated by Spotter after submission.
+\end{lstlisting}
+
+\noindent
+The completed December file is written to \texttt{december\_predictions.csv} rather
+than back into \texttt{data/}, keeping the supplied inputs pristine and the pipeline
+re-runnable. The \texttt{--december-predictions} flag accepts an arbitrary path, so
+no scorer change was needed.
+
+\subsection{The chart}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/08_candidate_december_official.png}
+\caption{\textbf{Official scorer output.} December 2025 predicted rate, generated by
+the provided \texttt{score.py} from \texttt{december\_predictions.csv}. Unmodified.}
+\label{fig:official}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/05_december_prediction.png}
+\caption{\textbf{Annotated with weekly pattern.} The same 31 predictions, with
+Thursday peaks and Sunday troughs marked and the 25 December coincidence called
+out. Provided as explanation of the shape above.}
+\label{fig:annotated}
+\end{figure}
+
+Every input is frozen --- Lexington to Fort Wayne, 360 miles, Dry Van, 32,000 lb ---
+so only the date varies. Predicted rates range from \$814.52 to \$833.72, or 2.3\%
+of the mean, forming a clear weekly cycle:
+
+\begin{itemize}
+  \item \headline{Peaks on Thursdays:} 4, 11, 18 and 25 December.
+  \item \headline{Troughs on Sundays:} 7, 14, 21 and 28 December.
+  \item A mild upward drift through the month as \texttt{market\_index} trends up.
+\end{itemize}
+
+\noindent
+The mechanism is genuine rather than an artefact. In clean training data, mean rate
+per mile rises monotonically across \texttt{market\_index} octiles, from \$2.135 to
+\$2.272, and midweek loads price above weekend loads (\$2.25 Wednesday against
+\$2.19 Sunday). The model reproduces both through its \texttt{day\_of\_week},
+\texttt{week\_sin}/\texttt{week\_cos} and \texttt{market\_index} features.
+Predictions also sit sensibly within the lane's own history: the 32 training loads
+on Lexington to Fort Wayne booked between \$758 and \$974.
+
+\subsection{Completing the December inputs}
+
+The supplied chart file provides seven columns; the model consumes 34 features. Six
+were absent and were recovered \emph{without forecasting}:
+
+\begin{itemize}
+  \item \headline{Coordinates} (\texttt{pickup\_lat/lon},
+        \texttt{delivery\_lat/lon}) --- latitude and longitude are a deterministic
+        function of city name in this dataset. This was verified: no city has two
+        distinct coordinates, and a city's coordinates are identical whether it
+        appears as pickup or delivery.
+  \item \headline{\texttt{market\_index} and \texttt{quote\_signal}} --- daily
+        market series. \texttt{validation.csv} covers all 31 December days with
+        roughly 200 loads each, so a per-day median supplies them exactly. The join
+        reproduces the evaluation file's own December daily values to six decimal
+        places.
+\end{itemize}
+
+\noindent
+The supplied \texttt{distance} of 360 is in-distribution: training loads on this
+lane ran 346--385 miles (mean 363.7), and the implied circuity of 1.20 matches the
+corpus median of 1.18.
+
+\subsection{Limitations}
+\label{sec:limitations}
+
+\begin{itemize}
+  \item \headline{Christmas Day is the monthly high, and that is a coincidence.}
+        25 December 2025 falls on a Thursday, the weekly peak. The model has no
+        holiday feature at all. Real freight markets move sharply around holidays:
+        rates typically spike in the pre-holiday push, then collapse as capacity
+        leaves the network. A production model would require a holiday calendar and
+        ideally a days-to-holiday feature. I would treat 22--26 December as the
+        least trustworthy points on the chart.
+
+  \item \headline{Reported accuracy is unrealistically high for freight.} A MAPE of
+        1.81\% and $R^2$ of 0.998 far exceed what spot-rate prediction admits in
+        practice, where identical lanes routinely vary 10--20\% day to day. The data
+        is near-deterministic. These figures validate the modelling approach; they
+        are not a forecast of production performance.
+
+  \item \headline{The market signal is an input, not a prediction.}
+        \texttt{market\_index} for December was taken from \texttt{validation.csv}.
+        In live use the same feature would have to be forecast, and its error would
+        compound into the rate. The chart's amplitude therefore reflects
+        \emph{known} market movement, not the model's ability to anticipate it.
+
+  \item \headline{Amplitude is small in absolute terms.} The \$19 spread is real and
+        mechanistically explained, but on a base of roughly \$824 it is a 2.3\%
+        effect. The chart's visual drama comes from the scorer's autoscaled vertical
+        axis --- worth stating plainly rather than implying large predicted swings.
+\end{itemize}
+
+%% ================================================================ section 3
+\section{Reproduction}
+
+The pipeline runs end to end from a clean checkout in five commands. Input files in
+\texttt{data/} are never written to.
+
+\begin{lstlisting}
+python -m pip install -r requirements.txt
+
+python src/explore.py     # exploratory data analysis report
+python src/features.py    # cleaning and feature engineering report
+python src/train.py       # split comparison, model selection -> artifacts/
+python src/predict.py     # writes both deliverable CSVs
+python src/figures.py     # regenerates every figure in this report
+
+python score.py --predictions validation_predictions.csv \
+                --december-predictions december_predictions.csv
+\end{lstlisting}
+
+\noindent
+Dependencies are pinned in \texttt{requirements.txt}: \texttt{pandas},
+\texttt{numpy}, \texttt{matplotlib}, \texttt{scikit-learn} and \texttt{lightgbm}.
+The provided \texttt{score.py} is unmodified.
+
+\begin{table}[htbp]
+\centering
+\caption{Figure index. All figures are regenerated by \texttt{src/figures.py} at
+220 dpi, except the scorer output, which is produced by \texttt{score.py}.}
+\label{tab:figindex}
+\small
+\begin{tabular}{@{}clp{5.4cm}@{}}
+\toprule
+\textbf{Fig.} & \textbf{File} & \textbf{Purpose} \\
+\midrule
+\ref{fig:split}      & \texttt{02\_split\_strategy\_comparison.png} & Split strategy --- key argument \\
+\ref{fig:corrupt}    & \texttt{07\_corrupted\_vs\_clean\_labels.png} & Label corruption evidence \\
+\ref{fig:rpm}        & \texttt{04\_rate\_per\_mile\_by\_distance.png} & Motivates $\log(\text{distance})$ \\
+\ref{fig:models}     & \texttt{01\_model\_comparison\_mae.png} & Model selection \\
+\ref{fig:importance} & \texttt{03\_feature\_importance.png} & What drives the model \\
+\ref{fig:dist}       & \texttt{06\_predicted\_vs\_actual\_distribution.png} & Prediction sanity \\
+\ref{fig:official}   & \texttt{08\_candidate\_december\_official.png} & \textbf{Official scorer output} \\
+\ref{fig:annotated}  & \texttt{05\_december\_prediction.png} & December chart, annotated \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
