@@ -87,6 +87,7 @@ class Preprocessor:
     lane_frequency: pd.Series
     pickup_frequency: pd.Series
     delivery_frequency: pd.Series
+    categories: dict[str, pd.CategoricalDtype]
 
 
 def build_city_coords(frames: list[pd.DataFrame]) -> pd.DataFrame:
@@ -128,12 +129,28 @@ def build_daily_market(frames: list[pd.DataFrame]) -> pd.DataFrame:
     return daily.reindex(full.strftime("%Y-%m-%d")).interpolate().ffill().bfill()
 
 
+def build_categories(frames: list[pd.DataFrame]) -> dict[str, pd.CategoricalDtype]:
+    """One shared category ordering per categorical column, across all frames.
+
+    Categorical codes must mean the same thing everywhere. Validation carries 8
+    cities train never sees, so casting each frame independently would give the
+    same city different codes in train and validation -- LightGBM would read
+    those codes as different cities and predict silently wrong values.
+    """
+    categories = {}
+    for col in CATEGORICAL_FEATURES:
+        values = pd.concat([f[col] for f in frames if col in f.columns])
+        categories[col] = pd.CategoricalDtype(sorted(values.dropna().unique()))
+    return categories
+
+
 def fit_preprocessor(
     train: pd.DataFrame, validation: pd.DataFrame, december: pd.DataFrame
 ) -> Preprocessor:
     lane = train["pickup"] + "->" + train["delivery"]
     clean_weight = train["weight"].abs()
     return Preprocessor(
+        categories=build_categories([train, validation, december]),
         city_coords=build_city_coords([train, validation]),
         daily_market=build_daily_market([train, validation]),
         # Median by equipment: reefer/flatbed loads weigh differently, and
@@ -261,11 +278,12 @@ def add_features(frame: pd.DataFrame, pre: Preprocessor) -> pd.DataFrame:
         df["delivery"].map(pre.delivery_frequency).fillna(0).astype("int32")
     )
 
-    # City and equipment as native categoricals for the tree model. Kept
-    # alongside the coordinates, not instead of them, so unseen cities degrade
-    # to their geography rather than to nothing.
+    # City and equipment as native categoricals for the tree model, using the
+    # shared dtypes so codes are comparable across frames. Kept alongside the
+    # coordinates, not instead of them, so unseen cities degrade to their
+    # geography rather than to nothing.
     for col in CATEGORICAL_FEATURES:
-        df[col] = df[col].astype("category")
+        df[col] = df[col].astype(pre.categories[col])
 
     return df
 
