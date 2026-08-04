@@ -6,3 +6,9 @@ __pycache__/
 artifacts/
 scorer_results/
 CLAUDE.md
+# LaTeX build artifacts
+reports/*.aux
+reports/*.log
+reports/*.out
+reports/*.toc
+reports/missfont.log
